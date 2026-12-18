@@ -49,6 +49,11 @@ from ISAT.widgets.shortcut_dialog import ShortcutDialog
 from ISAT.widgets.video_to_frames_dialog import Video2FramesDialog
 
 
+# 选中 OBB 时的状态栏提示（拖动 = 移动，Alt + 拖动 = 旋转）
+OBB_HINT_MESSAGE = "OBB: drag to move  ·  Alt + drag to rotate"
+OBB_HINT_TIMEOUT_MS = 10000
+
+
 class QtBoxStyleProgressBar(QtWidgets.QProgressBar):
     # copy from qtbox
     def __init__(self):
@@ -1279,6 +1284,17 @@ class MainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
         self.modeState.setVisible(is_message)
         self.progressbar.setVisible(not is_message)
 
+    def update_obb_hint(self):
+        """Show a status-bar hint while an OBB is selected in VIEW/EDIT mode."""
+        has_obb = any(
+            isinstance(item, OBB) for item in self.scene.selectedItems()
+        )
+        if has_obb and self.scene.mode in (STATUSMode.VIEW, STATUSMode.EDIT):
+            self.statusbar.showMessage(OBB_HINT_MESSAGE, OBB_HINT_TIMEOUT_MS)
+        elif self.statusbar.currentMessage() == OBB_HINT_MESSAGE:
+            # 只清掉本提示，避免冲掉其它临时消息
+            self.statusbar.clearMessage()
+
     def translate(self, language: str = "zh"):
         if language == "zh":
             self.trans.load(os.path.join(ISAT_ROOT, "ui/zh_CN"))
@@ -2403,6 +2419,8 @@ Categories=Development;System;
 
         self.actionUndo.triggered.connect(self.undo_stack.undo)
         self.actionRedo.triggered.connect(self.undo_stack.redo)
+        # 选中状态变化时更新 OBB 操作提示
+        self.scene.selectionChanged.connect(self.update_obb_hint)
         self.actionUndo_history.toggled.connect(self.undo_dock.setVisible)
         # enable 状态同步
         self.undo_stack.canUndoChanged.connect(self.actionUndo.setEnabled)

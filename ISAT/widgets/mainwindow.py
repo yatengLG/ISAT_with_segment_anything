@@ -2168,6 +2168,8 @@ class MainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
             current_converter_tab = self.Converter_dialog.tab_YOLO
         elif current_converter == "labelme":
             current_converter_tab = self.Converter_dialog.tab_LABELME
+        elif current_converter == "xanylabeling":
+            current_converter_tab = self.Converter_dialog.tab_XANYLABELING
         elif current_converter == "voc":
             current_converter_tab = self.Converter_dialog.tab_VOC
         elif current_converter == "voc for detection":

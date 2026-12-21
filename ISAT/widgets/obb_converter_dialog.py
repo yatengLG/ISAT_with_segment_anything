@@ -163,9 +163,9 @@ class YOLOOBBConverter(Converter, YOLOOBB):
         return True
 
 
-class XANYLabelingConverter(Converter, XANYLABELING):
+class OBBXANYLabelingConverter(Converter, XANYLABELING):
     def __init__(self):
-        super(XANYLabelingConverter, self).__init__()
+        super(OBBXANYLabelingConverter, self).__init__()
         self.supported_shape_types = ["obb"]
         self.xany_json_root = None
         self.isat_json_root = None
@@ -355,7 +355,7 @@ class OBBConverterDialog(QtWidgets.QDialog, Ui_Dialog):
                     self.lineEdit_xany2isat_xany_json_root.text()
                     and self.lineEdit_xany2isat_isat_json_root.text()
                 ):
-                    self.converter = XANYLabelingConverter()
+                    self.converter = OBBXANYLabelingConverter()
                     self.converter.message.connect(self.print_message)
                     self.converter.xany2isat = True
                     self.converter.xany_json_root = (
@@ -377,7 +377,7 @@ class OBBConverterDialog(QtWidgets.QDialog, Ui_Dialog):
                     self.lineEdit_isat2xany_isat_json_root.text()
                     and self.lineEdit_isat2xany_xany_json_root.text()
                 ):
-                    self.converter = XANYLabelingConverter()
+                    self.converter = OBBXANYLabelingConverter()
                     self.converter.message.connect(self.print_message)
                     self.converter.xany2isat = False
                     self.converter.isat_json_root = (

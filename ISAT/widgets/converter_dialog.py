@@ -15,6 +15,7 @@ from ISAT.formats.isat import ISAT
 from ISAT.formats.labelme import LABELME
 from ISAT.formats.voc import VOC
 from ISAT.formats.voc_detection import VOCDetect
+from ISAT.formats.xanylabeling import XANYLABELING
 from ISAT.formats.yolo import YOLO
 from ISAT.ui.Converter_dialog import Ui_Dialog
 
@@ -422,6 +423,114 @@ class LABELMEConverter(Converter, LABELME):
         return True
 
 
+class XANYLabelingConverter(Converter, XANYLABELING):
+    def __init__(self):
+        super(XANYLabelingConverter, self).__init__()
+        self.supported_shape_types = ["polygon"]
+        self.isat_json_root = None
+        self.xany_json_root = None
+        self.xany2isat = True
+
+    def run(self):
+        if self.xany_json_root is None or self.isat_json_root is None:
+            return
+        if self.xany2isat:
+            self.xany_to_isat()
+        else:
+            self.isat_to_xany()
+
+    def xany_to_isat(self):
+        self.message.emit(-1, -1, " " * 18 + "| -- X-AnyLabeling to ISAT --")
+
+        self.annos.clear()
+        self.cates = ()
+
+        # load from x-anylabeling
+        self.message.emit(-1, -1, " " * 18 + "| Loading from X-AnyLabeling.")
+        json_files = [
+            file
+            for file in os.listdir(self.xany_json_root)
+            if file.endswith(".json")
+        ]
+        num_json_files = len(json_files)
+        for index, file in enumerate(json_files):
+            if self.cancel:
+                self.message.emit(-1, -1, " " * 18 + "| -- Cancel --")
+                return
+
+            name_without_suffix = self.remove_file_suffix(file)
+            self.message.emit(
+                index + 1,
+                num_json_files,
+                "{:>8d}/{:<8d} | Loading from {}".format(
+                    index + 1, num_json_files, file
+                ),
+            )
+            try:
+                anno = self.load_one_xanylabeling_segmentation_json(
+                    os.path.join(self.xany_json_root, file)
+                )
+                if self.last_skipped:
+                    self.message.emit(
+                        -1,
+                        -1,
+                        " " * 18
+                        + "| Skipped {} non-polygon shape(s) in {}.".format(
+                            self.last_skipped, file
+                        ),
+                    )
+                self.annos[name_without_suffix] = anno
+            except Exception as e:
+                self.message.emit(-1, -1, " " * 18 + "| Error: {}.".format(e))
+
+        # cats
+        class_set = set()
+        for _, anno in self.annos.items():
+            for obj in anno.objs:
+                class_set.add(obj.category)
+
+        class_set = list(class_set)
+        class_set.sort()
+        self.cates = tuple(class_set)
+
+        # save to isat
+        self.convert_to_isat()
+        self.message.emit(-1, -1, " " * 18 + "| Finished.")
+
+        return True
+
+    def isat_to_xany(self):
+        self.message.emit(-1, -1, " " * 18 + "| -- ISAT to X-AnyLabeling --")
+
+        # load from isat
+        self.load_from_isat()
+
+        # save to x-anylabeling
+        num_annos = len(self.annos)
+        for index, (name_without_suffix, anno) in enumerate(self.annos.items()):
+            if self.cancel:
+                self.message.emit(-1, -1, " " * 18 + "| -- Cancel --")
+                return
+
+            json_path = os.path.join(
+                self.xany_json_root, name_without_suffix + ".json"
+            )
+            self.message.emit(
+                index + 1,
+                num_annos,
+                "{:>8d}/{:<8d} | Save X-AnyLabeling json to {}".format(
+                    index + 1, num_annos, name_without_suffix + ".json"
+                ),
+            )
+            try:
+                self.save_one_xanylabeling_segmentation_json(anno, json_path)
+            except Exception as e:
+                self.message.emit(-1, -1, " " * 18 + "| Error: {}.".format(e))
+
+        self.message.emit(-1, -1, " " * 18 + "| Finished.")
+        return True
+
+
 class VOCConverter(Converter, VOC):
     def __init__(self):
         super(VOCConverter, self).__init__()
@@ -556,6 +665,8 @@ class ConverterDialog(QtWidgets.QDialog, Ui_Dialog):
             self.mainwindow.cfg["software"]["current_converter"] = "yolo"
         elif self.tabWidget.currentWidget() == self.tab_LABELME:
             self.mainwindow.cfg["software"]["current_converter"] = "labelme"
+        elif self.tabWidget.currentWidget() == self.tab_XANYLABELING:
+            self.mainwindow.cfg["software"]["current_converter"] = "xanylabeling"
         elif self.tabWidget.currentWidget() == self.tab_VOC:
             self.mainwindow.cfg["software"]["current_converter"] = "voc"
         elif self.tabWidget.currentWidget() == self.tab_VOC_DETECTION:
@@ -710,6 +821,48 @@ class ConverterDialog(QtWidgets.QDialog, Ui_Dialog):
                 else:
                     QtWidgets.QMessageBox.warning(self, "", "")
 
+        elif self.tabWidget.currentWidget() == self.tab_XANYLABELING:
+            # X-ANYLABELING
+            if self.toolBox_xanylabeling.currentWidget() == self.toolbox_item_xany2isat:
+                # xany2isat
+                if (
+                    self.lineEdit_xany2isat_xany_json_root.text()
+                    and self.lineEdit_xany2isat_isat_json_root.text()
+                ):
+                    self.converter = XANYLabelingConverter()
+                    self.converter.message.connect(self.print_message)
+                    self.converter.xany2isat = True
+                    self.converter.xany_json_root = (
+                        self.lineEdit_xany2isat_xany_json_root.text()
+                    )
+                    self.converter.isat_json_root = (
+                        self.lineEdit_xany2isat_isat_json_root.text()
+                    )
+
+                    self.converter.run()
+                else:
+                    QtWidgets.QMessageBox.warning(self, "", "")
+
+            elif self.toolBox_xanylabeling.currentWidget() == self.toolbox_item_isat2xany:
+                # isat2xany
+                if (
+                    self.lineEdit_isat2xany_isat_json_root.text()
+                    and self.lineEdit_isat2xany_xany_json_root.text()
+                ):
+                    self.converter = XANYLabelingConverter()
+                    self.converter.message.connect(self.print_message)
+                    self.converter.xany2isat = False
+                    self.converter.isat_json_root = (
+                        self.lineEdit_isat2xany_isat_json_root.text()
+                    )
+                    self.converter.xany_json_root = (
+                        self.lineEdit_isat2xany_xany_json_root.text()
+                    )
+
+                    self.converter.run()
+                else:
+                    QtWidgets.QMessageBox.warning(self, "", "")
+
         elif self.tabWidget.currentWidget() == self.tab_VOC:
             # VOC
             if (
@@ -842,6 +995,16 @@ class ConverterDialog(QtWidgets.QDialog, Ui_Dialog):
             lineEdit = self.lineEdit_isat2labelme_isat_json_root
         elif self.sender() == self.pushButton_isat2labelme_labelme_json_root:
             lineEdit = self.lineEdit_isat2labelme_labelme_json_root
+        # xany2isat
+        elif self.sender() == self.pushButton_xany2isat_xany_json_root:
+            lineEdit = self.lineEdit_xany2isat_xany_json_root
+        elif self.sender() == self.pushButton_xany2isat_isat_json_root:
+            lineEdit = self.lineEdit_xany2isat_isat_json_root
+        # isat2xany
+        elif self.sender() == self.pushButton_isat2xany_isat_json_root:
+            lineEdit = self.lineEdit_isat2xany_isat_json_root
+        elif self.sender() == self.pushButton_isat2xany_xany_json_root:
+            lineEdit = self.lineEdit_isat2xany_xany_json_root
         # isat2voc
         elif self.sender() == self.pushButton_isat2voc_isat_json_root:
             lineEdit = self.lineEdit_isat2voc_isat_json_root
@@ -892,6 +1055,16 @@ class ConverterDialog(QtWidgets.QDialog, Ui_Dialog):
             lineEdit = self.lineEdit_isat2labelme_isat_json_root
         elif self.sender() == self.pushButton_isat2labelme_labelme_json_root:
             lineEdit = self.lineEdit_isat2labelme_labelme_json_root
+        # xany2isat
+        elif self.sender() == self.pushButton_xany2isat_xany_json_root:
+            lineEdit = self.lineEdit_xany2isat_xany_json_root
+        elif self.sender() == self.pushButton_xany2isat_isat_json_root:
+            lineEdit = self.lineEdit_xany2isat_isat_json_root
+        # isat2xany
+        elif self.sender() == self.pushButton_isat2xany_isat_json_root:
+            lineEdit = self.lineEdit_isat2xany_isat_json_root
+        elif self.sender() == self.pushButton_isat2xany_xany_json_root:
+            lineEdit = self.lineEdit_isat2xany_xany_json_root
         # isat2voc
         elif self.sender() == self.pushButton_isat2voc_isat_json_root:
             lineEdit = self.lineEdit_isat2voc_isat_json_root
@@ -944,6 +1117,12 @@ class ConverterDialog(QtWidgets.QDialog, Ui_Dialog):
         # isat2labelme
         self.pushButton_isat2labelme_isat_json_root.clicked.connect(self.open_dir)
         self.pushButton_isat2labelme_labelme_json_root.clicked.connect(self.save_dir)
+        # xany2isat
+        self.pushButton_xany2isat_xany_json_root.clicked.connect(self.open_dir)
+        self.pushButton_xany2isat_isat_json_root.clicked.connect(self.save_dir)
+        # isat2xany
+        self.pushButton_isat2xany_isat_json_root.clicked.connect(self.open_dir)
+        self.pushButton_isat2xany_xany_json_root.clicked.connect(self.save_dir)
         # voc
         self.pushButton_isat2voc_isat_json_root.clicked.connect(self.open_dir)
         self.pushButton_isat2voc_voc_png_root.clicked.connect(self.save_dir)

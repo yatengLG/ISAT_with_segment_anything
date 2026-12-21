@@ -154,6 +154,7 @@
     <addaction name="actionPlugins"/>
     <addaction name="separator"/>
     <addaction name="actionConverter"/>
+    <addaction name="actionOBBConverter"/>
     <addaction name="actionVideo_to_frames"/>
     <addaction name="actionAuto_segment_with_bounding_box"/>
     <addaction name="actionProcess_EXIF_tag"/>
@@ -797,6 +798,15 @@
    </property>
    <property name="text">
     <string>Converter</string>
+   </property>
+  </action>
+  <action name="actionOBBConverter">
+   <property name="icon">
+    <iconset resource="../icons.qrc">
+     <normaloff>:/icon/icons/转换文件夹1_folder-conversion-one.svg</normaloff>:/icon/icons/转换文件夹1_folder-conversion-one.svg</iconset>
+   </property>
+   <property name="text">
+    <string>OBB Converter</string>
    </property>
   </action>
   <action name="actionAuto_segment_with_bounding_box">

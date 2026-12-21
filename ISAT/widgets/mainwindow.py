@@ -33,6 +33,7 @@ from ISAT.widgets.category_dock_widget import CategoriesDockWidget
 from ISAT.widgets.category_edit_dialog import CategoryEditDialog
 from ISAT.widgets.category_setting_dialog import CategorySettingDialog
 from ISAT.widgets.converter_dialog import ConverterDialog
+from ISAT.widgets.obb_converter_dialog import OBBConverterDialog
 from ISAT.widgets.files_dock_widget import FilesDockWidget
 from ISAT.widgets.info_dock_widget import InfoDockWidget
 from ISAT.widgets.text_prompt_dock_widget import TextPromptDockWidget
@@ -1199,6 +1200,7 @@ class MainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
         self.category_edit_widget = CategoryEditDialog(self, self, self.scene)
 
         self.Converter_dialog = ConverterDialog(self, mainwindow=self)
+        self.OBBConverter_dialog = OBBConverterDialog(self, mainwindow=self)
         self.video2frames_dialog = Video2FramesDialog(self, self)
         self.auto_segment_dialog = AutoSegmentDialog(self, self)
         self.annotation_data_tools_dialog = AnnotationDataToolsDialog(self, self)
@@ -1328,6 +1330,7 @@ class MainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
             "category_setting_dialog", "model_manager_dialog",
             "remote_sam_dialog", "plugin_manager_dialog",
             "about_dialog", "shortcut_dialog", "Converter_dialog",
+            "OBBConverter_dialog",
             "video2frames_dialog", "auto_segment_dialog",
             "annotation_data_tools_dialog", "process_exif_dialog",
             "setting_dialog",
@@ -2176,6 +2179,20 @@ class MainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
 
         self.Converter_dialog.show()
 
+    def obb_converter(self):
+        """Open the dedicated OBB converter interface."""
+        current_obb_converter = self.cfg["software"].get(
+            "current_obb_converter", "yolo"
+        )
+        if current_obb_converter == "xanylabeling":
+            current_converter_tab = self.OBBConverter_dialog.tab_XANYLABELING
+        else:
+            current_converter_tab = self.OBBConverter_dialog.tab_YOLO
+
+        self.OBBConverter_dialog.tabWidget.setCurrentWidget(current_converter_tab)
+
+        self.OBBConverter_dialog.show()
+
     def video2frames(self):
         """Open video to farames interface. Split the video to frames."""
         self.video2frames_dialog.show()
@@ -2464,6 +2481,7 @@ Categories=Development;System;
 
         self.actionPlugins.triggered.connect(self.plugin_manager_dialog.show)
         self.actionConverter.triggered.connect(self.converter)
+        self.actionOBBConverter.triggered.connect(self.obb_converter)
         self.actionVideo_to_frames.triggered.connect(self.video2frames)
         self.actionAuto_segment_with_bounding_box.triggered.connect(self.auto_segment)
         self.actionProcess_EXIF_tag.triggered.connect(self.process_exif)

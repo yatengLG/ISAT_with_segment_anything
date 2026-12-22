@@ -263,6 +263,7 @@ class AnnotationDataToolsDialog(QtWidgets.QDialog, Ui_Dialog):
         self.mainwindow = mainwindow
         self.thread = None
         self.setupUi(self)
+        self._sync_default_dir()
 
         self.pushButton_browse.clicked.connect(self._browse)
         self.pushButton_start.clicked.connect(self._start)
@@ -275,6 +276,15 @@ class AnnotationDataToolsDialog(QtWidgets.QDialog, Ui_Dialog):
 
         # 问题清单使用等宽字体对齐（Windows/Linux 双平台候选）
         self.textBrowser.setFont(self._mono_font())
+
+    def _sync_default_dir(self):
+        """Default to the currently opened ISAT label directory, or empty."""
+        label_root = getattr(self.mainwindow, "label_root", None)
+        self.lineEdit_dir.setText(label_root if label_root else "")
+
+    def showEvent(self, event):
+        self._sync_default_dir()
+        super(AnnotationDataToolsDialog, self).showEvent(event)
 
     @staticmethod
     def _mono_font():

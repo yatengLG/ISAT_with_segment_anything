@@ -1918,6 +1918,35 @@ class AnnotationView(QtWidgets.QGraphicsView):
         # self.setViewport(QtWidgets.QOpenGLWidget())
         # self.setRenderHint(QtGui.QPainter.Antialiasing, False)
 
+    def contextMenuEvent(self, event):
+        scene = self.scene()
+        if scene is None or scene.mode not in (
+            STATUSMode.VIEW,
+            STATUSMode.EDIT,
+        ):
+            super(AnnotationView, self).contextMenuEvent(event)
+            return
+
+        scene_pos = self.mapToScene(event.pos())
+        item = scene.itemAt(scene_pos, QtGui.QTransform())
+        shape = None
+        if isinstance(item, (Polygon, OBB)):
+            shape = item
+        elif isinstance(item, PolygonVertex):
+            shape = item.parent_shape
+
+        if (
+            shape is not None
+            and not getattr(shape, "is_drawing", False)
+            and shape in scene.mainwindow.polygons
+        ):
+            if not shape.isSelected():
+                scene.clearSelection()
+                shape.setSelected(True)
+
+        scene.mainwindow.right_button_menu.exec_(event.globalPos())
+        event.accept()
+
     def keyPressEvent(self, event):
         if event.key() == QtCore.Qt.Key.Key_Control:
             self.ctrl_pressed = True

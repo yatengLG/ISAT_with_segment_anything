@@ -15,6 +15,9 @@ class FilesDockWidget(QtWidgets.QWidget, Ui_Form):
         self.mainwindow = mainwindow
         self.listWidget.clicked.connect(self.listwidget_doubleclick)
         self.lineEdit_jump.returnPressed.connect(self.mainwindow.jump_to)
+        self.checkBox_only_labeled.toggled.connect(
+            self.mainwindow.on_only_labeled_changed
+        )
 
         self.setAcceptDrops(True)
 
@@ -67,25 +70,6 @@ class FilesDockWidget(QtWidgets.QWidget, Ui_Form):
                 self.mainwindow.seganythread.wait()
                 self.mainwindow.seganythread.results_dict.clear()
 
-            self.mainwindow.files_list.clear()
-            self.mainwindow.files_dock_widget.listWidget.clear()
-
-            files = []
-            suffixs = tuple(
-                [
-                    "{}".format(fmt.data().decode("ascii").lower())
-                    for fmt in QtGui.QImageReader.supportedImageFormats()
-                ]
-            )
-            for f in os.listdir(dir):
-                if f.lower().endswith(suffixs) or f.lower().endswith(".dcm"):
-                    # f = os.path.join(dir, f)
-                    files.append(f)
-            files = sorted(files)
-            self.mainwindow.files_list = files
-
-            self.mainwindow.files_dock_widget.update_widget()
-
             self.mainwindow.current_index = 0
 
             self.mainwindow.image_root = dir
@@ -97,6 +81,8 @@ class FilesDockWidget(QtWidgets.QWidget, Ui_Form):
             self.mainwindow.actionLabel_dir.setStatusTip(
                 "Label root: {}".format(self.mainwindow.label_root)
             )
+
+            self.mainwindow.refresh_files_list(preserve_current=False)
 
             if os.path.exists(os.path.join(dir, "isat.yaml")):
                 # load setting yaml
@@ -111,9 +97,6 @@ class FilesDockWidget(QtWidgets.QWidget, Ui_Form):
                 self.mainwindow.seganythread.wait()
                 self.mainwindow.seganythread.results_dict.clear()
 
-            self.mainwindow.files_list.clear()
-            self.mainwindow.files_dock_widget.listWidget.clear()
-
             suffixs = tuple(
                 [
                     "{}".format(fmt.data().decode("ascii").lower())
@@ -126,10 +109,6 @@ class FilesDockWidget(QtWidgets.QWidget, Ui_Form):
             if path.lower().endswith(suffixs) or path.lower().endswith(".dcm"):
                 files = [file]
 
-            self.mainwindow.files_list = files
-
-            self.mainwindow.files_dock_widget.update_widget()
-
             self.mainwindow.current_index = 0
 
             self.mainwindow.image_root = dir
@@ -140,6 +119,10 @@ class FilesDockWidget(QtWidgets.QWidget, Ui_Form):
             self.mainwindow.label_root = dir
             self.mainwindow.actionLabel_dir.setStatusTip(
                 "Label root: {}".format(self.mainwindow.label_root)
+            )
+
+            self.mainwindow.refresh_files_list(
+                preserve_current=False, base_files=files
             )
 
             if os.path.exists(os.path.join(dir, "isat.yaml")):

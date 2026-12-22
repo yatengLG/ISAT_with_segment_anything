@@ -1503,6 +1503,103 @@ class MainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
         if clean and not self.saved:
             self.set_saved_state(True)
 
+    def _scan_image_files(self, directory: str):
+        """Return sorted image file names in a directory."""
+        if not directory or not os.path.isdir(directory):
+            return []
+        suffixs = tuple(
+            [
+                "{}".format(fmt.data().decode("ascii").lower())
+                for fmt in QtGui.QImageReader.supportedImageFormats()
+            ]
+        )
+        files = []
+        for name in os.listdir(directory):
+            if name.lower().endswith(suffixs) or name.lower().endswith(".dcm"):
+                files.append(name)
+        return sorted(files)
+
+    def _labeled_image_names(self, files: list):
+        """Filter image names to those with a same-stem json in label_root."""
+        if not self.label_root or not os.path.isdir(self.label_root):
+            return []
+        label_stems = set()
+        for name in os.listdir(self.label_root):
+            if name.lower().endswith(".json"):
+                label_stems.add(os.path.splitext(name)[0])
+        return [name for name in files if os.path.splitext(name)[0] in label_stems]
+
+    def refresh_files_list(self, preserve_current: bool = True, base_files=None):
+        """Rebuild files_list from image_root and the label filter checkbox.
+
+        Returns True when the currently displayed image is still in the list.
+        """
+        all_files = (
+            self._scan_image_files(self.image_root)
+            if base_files is None
+            else list(base_files)
+        )
+
+        checkbox = self.files_dock_widget.checkBox_only_labeled
+        files = all_files
+        if checkbox.isChecked():
+            files = self._labeled_image_names(all_files)
+            if not files:
+                checkbox.blockSignals(True)
+                checkbox.setChecked(False)
+                checkbox.blockSignals(False)
+                files = all_files
+                self.statusbar.showMessage(
+                    "No labeled images found. Showing all images."
+                )
+
+        current_file = None
+        if (
+            preserve_current
+            and self.files_list
+            and self.current_index is not None
+            and 0 <= self.current_index < len(self.files_list)
+        ):
+            current_file = self.files_list[self.current_index]
+
+        self.files_list = files
+        self.files_dock_widget.update_widget()
+
+        if not files:
+            self.files_dock_widget.label_current.setText("")
+            self.actionPrev_image.setEnabled(False)
+            self.actionNext_image.setEnabled(False)
+            return False
+
+        if current_file in files:
+            new_index = files.index(current_file)
+            preserved = True
+        else:
+            preserved = False
+            new_index = 0
+            if current_file is not None:
+                all_index = {name: idx for idx, name in enumerate(all_files)}
+                if current_file in all_index:
+                    old_index = all_index[current_file]
+                    candidates = [
+                        name for name in files if all_index[name] >= old_index
+                    ]
+                    target_file = candidates[0] if candidates else files[-1]
+                    new_index = files.index(target_file)
+
+        self.current_index = new_index
+        self.files_dock_widget.set_select(new_index)
+        self.files_dock_widget.label_current.setText("{}".format(new_index + 1))
+        self.actionPrev_image.setEnabled(new_index > 0)
+        self.actionNext_image.setEnabled(new_index < len(files) - 1)
+        return preserved
+
+    def on_only_labeled_changed(self, checked=None):
+        """Filter files after toggling the 'Only labeled images' checkbox."""
+        preserved = self.refresh_files_list(preserve_current=True)
+        if not preserved and self.files_list:
+            self.show_image(self.current_index)
+
     def open_dir(self):
         """
         Open image root. Update file list and show the first image.
@@ -1524,25 +1621,6 @@ class MainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
             if self.use_segment_anything_video:
                 self.segany_video.inference_state = {}
 
-        self.files_list.clear()
-        self.files_dock_widget.listWidget.clear()
-
-        files = []
-        suffixs = tuple(
-            [
-                "{}".format(fmt.data().decode("ascii").lower())
-                for fmt in QtGui.QImageReader.supportedImageFormats()
-            ]
-        )
-        for f in os.listdir(dir):
-            if f.lower().endswith(suffixs) or f.lower().endswith(".dcm"):
-                # f = os.path.join(dir, f)
-                files.append(f)
-        files = sorted(files)
-        self.files_list = files
-
-        self.files_dock_widget.update_widget()
-
         self.current_index = 0
 
         self.image_root = dir
@@ -1552,6 +1630,8 @@ class MainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
         self.actionLabel_dir.setStatusTip("Label root: {}".format(self.label_root))
 
         self.saved = True
+
+        self.refresh_files_list(preserve_current=False)
 
         if os.path.exists(os.path.join(dir, "isat.yaml")):
             # load setting yaml
@@ -1568,6 +1648,7 @@ class MainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
 
         self.label_root = dir
         self.actionLabel_dir.setStatusTip("Label root: {}".format(self.label_root))
+        self.refresh_files_list(preserve_current=True)
         # load setting yaml
         if os.path.exists(os.path.join(dir, "isat.yaml")):
             self.config_file = os.path.join(dir, "isat.yaml")

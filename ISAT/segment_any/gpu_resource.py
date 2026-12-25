@@ -22,6 +22,7 @@ class GPUResource_Thread(QThread):
     def __init__(self, gpu_id: int = 0):
         super(GPUResource_Thread, self).__init__()
         self.gpu_id = gpu_id
+        self._stop = False
 
         if osplatform == "Windows":
             self.command = "nvidia-smi -q -d MEMORY -i {} | findstr".format(self.gpu_id)
@@ -39,7 +40,7 @@ class GPUResource_Thread(QThread):
             self.total = "none"
 
     def run(self):
-        while True:
+        while not self._stop:
             try:
                 r = os.popen("{} Used".format(self.command)).readline()
                 used = r.split(":")[-1].strip().split(" ")[0]
@@ -47,7 +48,12 @@ class GPUResource_Thread(QThread):
             except:
                 self.message.emit("cuda: {}/{}MiB".format("-", "-"))
 
+    def stop(self):
+        """Stop polling and wait briefly for the thread to exit."""
+        self._stop = True
+        self.wait(2000)
+
     def __del__(self):
-        self.message.emit("Ground filter thread | Wait for thread to exit.")
-        self.wait()
-        self.message.emit("Ground filter thread | Thread exited.")
+        # The polling loop is infinite, so waiting here would deadlock when the
+        # wrapper is collected. Just ask the loop to stop.
+        self._stop = True

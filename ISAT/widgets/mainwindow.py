@@ -3,6 +3,7 @@
 
 import functools
 import os
+import traceback
 
 import cv2  # 调整图像饱和度
 import imgviz
@@ -644,6 +645,7 @@ class MainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
         self.software_config_file = SOFTWARE_CONFIG_FILE
 
         self.saved = True
+        self._shutdown_done = False
 
         self.can_be_annotated = True
         self.load_finished = False
@@ -811,11 +813,17 @@ class MainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
         if sam_tag:
             self.use_segment_anything = True
             if self.use_segment_anything:
+                old_gpu_thread = getattr(self, "gpu_resource_thread", None)
+                if old_gpu_thread is not None:
+                    old_gpu_thread.stop()
                 if self.segany.device != "cpu":
-                    gpu_resource_thread = GPUResource_Thread()
-                    gpu_resource_thread.message.connect(self.labelGPUResource.setText)
-                    gpu_resource_thread.start()
+                    self.gpu_resource_thread = GPUResource_Thread()
+                    self.gpu_resource_thread.message.connect(
+                        self.labelGPUResource.setText
+                    )
+                    self.gpu_resource_thread.start()
                 else:
+                    self.gpu_resource_thread = None
                     self.labelGPUResource.setText("cpu")
             else:
                 self.labelGPUResource.setText("segment anything unused.")
@@ -1854,8 +1862,8 @@ class MainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
             )
             self.load_finished = True
 
-        except Exception as e:
-            print(e)
+        except Exception:
+            traceback.print_exc()
         finally:
             if self.current_index > 0:
                 self.actionPrev_image.setEnabled(True)
@@ -2402,18 +2410,77 @@ class MainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
         except Exception:
             pass
 
+    def save_cfg_on_exit(self):
+        """Save category config, falling back to the default config if needed.
+
+        The project config file lives inside the opened dataset folder. If that
+        folder was renamed, moved or deleted while ISAT was running, writing to
+        the stale path raises FileNotFoundError. An unhandled exception in
+        closeEvent makes PyQt5 call abort() (Windows exit code 0xC0000409), so
+        fall back to the built-in config instead of failing the shutdown.
+        """
+        config_file = self.config_file or CONFIG_FILE
+        config_dir = os.path.dirname(config_file)
+        if config_dir and not os.path.isdir(config_dir):
+            print(
+                "Config folder no longer exists, saving categories to default config: {}".format(
+                    CONFIG_FILE
+                )
+            )
+            config_file = CONFIG_FILE
+            self.config_file = CONFIG_FILE
+        try:
+            self.save_cfg(config_file)
+        except OSError:
+            traceback.print_exc()
+            if config_file != CONFIG_FILE:
+                self.config_file = CONFIG_FILE
+                try:
+                    self.save_cfg(CONFIG_FILE)
+                except OSError:
+                    traceback.print_exc()
+
+    def stop_background_threads(self):
+        """Stop helper threads before the window goes away."""
+        gpu_thread = getattr(self, "gpu_resource_thread", None)
+        if gpu_thread is not None:
+            gpu_thread.stop()
+
+    def shutdown(self):
+        """Save state and notify plugins exactly once before closing."""
+        if self._shutdown_done:
+            return
+        self._shutdown_done = True
+
+        try:
+            self.save_cfg_on_exit()
+        except Exception:
+            traceback.print_exc()
+        try:
+            self.save_software_cfg()
+        except Exception:
+            traceback.print_exc()
+        try:
+            self.plugin_manager.trigger_application_shutdown()
+        except Exception:
+            traceback.print_exc()
+        try:
+            self.stop_background_threads()
+        except Exception:
+            traceback.print_exc()
+
     def exit(self):
-        # 保存类别配置
-        self.save_cfg(self.config_file)
-        # 保存软件配置
-        self.save_software_cfg()
-
-        self.plugin_manager.trigger_application_shutdown()
-
+        self.shutdown()
         self.close()
 
     def closeEvent(self, a0: QtGui.QCloseEvent):
-        self.exit()
+        # closeEvent is a C++ virtual: an exception escaping it makes PyQt5
+        # abort the process (0xC0000409) instead of reporting a Python error.
+        try:
+            self.shutdown()
+        except Exception:
+            traceback.print_exc()
+        a0.accept()
 
     def latest_version_tip(self, is_latest_version: bool, latest_version: str):
         """

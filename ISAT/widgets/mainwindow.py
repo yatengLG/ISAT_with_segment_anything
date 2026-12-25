@@ -1745,10 +1745,30 @@ class MainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
             self.undo_stack.clear()
         if not -1 < index < len(self.files_list):
             return
+
+        # 图片可能在 ISAT 运行期间被改名/移动/删除。这里只提示并返回，
+        # 不做卸载图片、刷新列表、清空标注等任何状态修改，方便用户记下
+        # 当前图像名后手动重新打开图片目录。
+        file_path = os.path.join(self.image_root, self.files_list[index])
+        if not os.path.isfile(file_path):
+            warning_info = (
+                (
+                    "图片不存在，可能已被移动或重命名：\n{}\n\n"
+                    "请重新打开图片目录后再试。"
+                ).format(file_path)
+                if self.cfg["software"]["language"] == "zh"
+                else (
+                    "Image not found (it may have been moved or renamed):\n{}\n\n"
+                    "Please open the image folder again and retry."
+                ).format(file_path)
+            )
+            QtWidgets.QMessageBox.warning(
+                self, "Warning", warning_info, QtWidgets.QMessageBox.Ok
+            )
+            return
+
         try:
             self.current_index = index
-            file_path = os.path.join(self.image_root, self.files_list[index])
-
             self.plugin_manager.trigger_before_image_open(file_path)
 
             if file_path.lower().endswith(".dcm"):

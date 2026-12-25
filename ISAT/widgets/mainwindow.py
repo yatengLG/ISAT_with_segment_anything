@@ -1489,8 +1489,7 @@ class MainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
     def set_saved_state(self, is_saved: bool):
         if not is_saved:
             if self.cfg["software"]["auto_save"]:
-                self.save()
-                is_saved = True
+                is_saved = self.save()
         self.saved = is_saved
         if self.files_list is not None and self.current_index is not None:
 
@@ -1672,9 +1671,14 @@ class MainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
             self.show_image(self.current_index)
 
     def save(self):
-        """Save annotations to disk."""
+        """Save annotations to disk.
+
+        Returns True when saving succeeded (or there was nothing to save),
+        False when it failed. save() runs inside a Qt slot, so an exception
+        escaping it would make PyQt5 abort the whole process.
+        """
         if self.current_label is None:
-            return
+            return True
         self.current_label.objects.clear()
         for polygon in self.polygons:
             object = polygon.to_object()
@@ -1684,17 +1688,58 @@ class MainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
             self.current_label.objects.append(object)
         self.current_label.note = self.info_dock_widget.lineEdit_note.text()
 
-        self.plugin_manager.trigger_before_annotations_save()
+        # 标注目录可能在 ISAT 运行期间被改名/移动/删除。这里只提示并返回，
+        # 保留界面中的未保存标注，等待用户恢复或重新指定标注目录。
+        label_dir = os.path.dirname(self.current_label.label_path)
+        if label_dir and not os.path.isdir(label_dir):
+            warning_info = (
+                (
+                    "标注目录不存在，可能已被移动或重命名：\n{}\n\n"
+                ).format(label_dir)
+                if self.cfg["software"]["language"] == "zh"
+                else (
+                    "Annotation folder not found (it may have been moved or renamed):\n{}\n\n"
+                ).format(label_dir)
+            )
+            QtWidgets.QMessageBox.warning(
+                self, "Warning", warning_info, QtWidgets.QMessageBox.Ok
+            )
+            return False
 
-        self.current_label.save_annotation()
-        # 保存标注文件的同时保存一份isat配置文件
-        self.save_cfg(os.path.join(self.label_root, "isat.yaml"))
+        try:
+            self.plugin_manager.trigger_before_annotations_save()
+            self.current_label.save_annotation()
+        except Exception as e:
+            traceback.print_exc()
+            if self.cfg["software"]["language"] == "zh":
+                warning_info = "保存标注失败：\n{}\n\n{}".format(
+                    self.current_label.label_path, e
+                )
+            else:
+                warning_info = "Failed to save annotation:\n{}\n\n{}".format(
+                    self.current_label.label_path, e
+                )
+            QtWidgets.QMessageBox.warning(
+                self, "Warning", warning_info, QtWidgets.QMessageBox.Ok
+            )
+            return False
+
+        # 保存标注文件的同时保存一份isat配置文件；配置保存失败不影响已保存的标注
+        try:
+            self.save_cfg(os.path.join(self.label_root, "isat.yaml"))
+        except Exception:
+            traceback.print_exc()
+
         self.set_saved_state(True)
         # 把当前撤销栈位置标记为"已保存点"：之后撤销回到这里时，
         # cleanChanged 会清掉标题的 * 标记（见 on_undo_stack_clean_changed）。
         self.undo_stack.setClean()
 
-        self.plugin_manager.trigger_after_annotations_saved()
+        try:
+            self.plugin_manager.trigger_after_annotations_saved()
+        except Exception:
+            traceback.print_exc()
+        return True
 
     def update_group_display(self):
         self.categories_dock_widget.lineEdit_currentGroup.setText(

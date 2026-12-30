@@ -22,15 +22,6 @@ label:
 - color: '#204a87'
   name: hat
 shortcut:
-  actionAbout:
-    default_key: ''
-    key: ''
-  actionAnno_validator:
-    default_key: ''
-    key: ''
-  actionAuto_segment_with_bounding_box:
-    default_key: ''
-    key: ''
   actionBackspace:
     default_key: Z
     key: Z
@@ -97,6 +88,9 @@ shortcut:
   actionPrev_image:
     default_key: A
     key: A
+  actionRedo:
+    default_key: Ctrl+Y
+    key: Ctrl+Y
   actionRepaint:
     default_key: R
     key: R
@@ -124,6 +118,9 @@ shortcut:
   actionTo_top:
     default_key: T
     key: T
+  actionUndo:
+    default_key: Ctrl+Z
+    key: Ctrl+Z
   actionUnion:
     default_key: Ctrl+A
     key: Ctrl+A
@@ -159,6 +156,7 @@ software:
   current_converter: coco
   language: en
   mask_alpha: 0.6
+  obb_can_be_out_of_image: false
   polygon_alpha_hover: 0.6
   polygon_alpha_no_hover: 0.3
   real_time_area: false

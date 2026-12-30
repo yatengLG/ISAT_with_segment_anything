@@ -1471,20 +1471,22 @@ class MainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
         Arguments:
             default (bool): load default shortcut if True.
         """
-        shortcut_cfg = self.cfg["shortcut"]
-        for action in shortcut_cfg:
+        shortcut_cfg = self.cfg.get("shortcut", {})
+        for action_name, entry in shortcut_cfg.items():
+            if not isinstance(entry, dict):
+                continue
 
-            default_key = shortcut_cfg[action]["default_key"]
+            default_key = entry.get("default_key")
             if default:
-                shortcut_cfg[action]["key"] = default_key
-            key = shortcut_cfg[action]["key"]
-            try:
-                if key is not None:
-                    eval("self." + action).setShortcut(QtGui.QKeySequence(key))
-                else:
-                    eval("self." + action).setShortcut(QtGui.QKeySequence(0))
-            except Exception as e:
-                pass
+                entry["key"] = default_key
+            key = entry.get("key")
+            action = getattr(self, action_name, None)
+            if action is None:
+                continue
+            if key is not None:
+                action.setShortcut(QtGui.QKeySequence(key))
+            else:
+                action.setShortcut(QtGui.QKeySequence(0))
 
     def set_saved_state(self, is_saved: bool):
         if not is_saved:

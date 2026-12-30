@@ -95,24 +95,36 @@ class CategorySettingDialog(QtWidgets.QDialog, Ui_Dialog):
             The item of category list widget and the widget of the item.
         """
         item = QtWidgets.QListWidgetItem()
-        item.setSizeHint(QtCore.QSize(200, 40))
 
         widget = QtWidgets.QWidget()
+        # Keep the row's metrics in sync with the dialog font before it is
+        # attached to the list viewport (and inherits that font).
+        widget.setFont(self.font())
         layout = QtWidgets.QHBoxLayout()
+        layout.setContentsMargins(11, 4, 11, 4)
         category_label = QtWidgets.QLabel()
+        category_label.setFont(self.font())
         category_label.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
         category_label.setText(category)
         category_label.setObjectName("category")
         # 颜色
         color_button = QtWidgets.QPushButton()
+        color_button.setFont(self.font())
         self.set_button_color(color_button, color)
         color_button.setFixedWidth(50)
+        color_button.setSizePolicy(
+            QtWidgets.QSizePolicy.Fixed, QtWidgets.QSizePolicy.Expanding
+        )
         color_button.clicked.connect(self.choice_color)
         color_button.setObjectName("color")
         # 删除
         delete_button = QtWidgets.QPushButton()
+        delete_button.setFont(self.font())
         delete_button.setText("delete")
-        delete_button.setFixedWidth(80)
+        delete_button.setFixedWidth(max(80, delete_button.sizeHint().width()))
+        delete_button.setSizePolicy(
+            QtWidgets.QSizePolicy.Fixed, QtWidgets.QSizePolicy.Expanding
+        )
         delete_button.clicked.connect(self.remove_category_item)
 
         if category == "__background__":
@@ -123,6 +135,17 @@ class CategorySettingDialog(QtWidgets.QDialog, Ui_Dialog):
         layout.addWidget(color_button)
         layout.addWidget(delete_button)
         widget.setLayout(layout)
+        widget.ensurePolished()
+        layout.activate()
+        # Let the row grow with the font instead of squeezing the buttons
+        # into a fixed-height item when the system text scale changes.
+        size_hint = widget.sizeHint()
+        item.setSizeHint(
+            QtCore.QSize(
+                max(200, size_hint.width()),
+                max(40, size_hint.height()),
+            )
+        )
         return item, widget
 
     def remove_category_item(self):
